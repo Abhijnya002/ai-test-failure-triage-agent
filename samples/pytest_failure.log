@@ -1,0 +1,46 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-8.3.2, pluggy-1.5.0
+rootdir: /workspace
+collected 6 items
+
+tests/test_cart.py F.F..F                                                [100%]
+
+=================================== FAILURES ===================================
+______________________________ test_total_with_tax _____________________________
+
+    def test_total_with_tax():
+        cart = Cart()
+        cart.add("mug", 10.00)
+>       assert cart.total() == 10.80
+E       assert 10.799999999999999 == 10.8
+E        +  where 10.799999999999999 = <bound method Cart.total of <src.cart.Cart object at 0x7f2a1c0d1e50>>()
+
+tests/test_cart.py:13: AssertionError
+____________________ test_checkout_uses_configured_gateway _____________________
+
+    def test_checkout_uses_configured_gateway():
+>       assert payment_endpoint().startswith("https://")
+
+tests/test_cart.py:17:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def payment_endpoint() -> str:
+>       return os.environ["PAYMENT_GATEWAY_URL"]
+E       KeyError: 'PAYMENT_GATEWAY_URL'
+
+src/cart.py:27: KeyError
+_______________________ test_background_worker_drains_queue ____________________
+
+    def test_background_worker_drains_queue():
+        queue = [1, 2, 3]
+        time.sleep(0.05)  # fixed sleep instead of polling — flakes under CI load
+>       assert queue == []
+E       assert [1, 2, 3] == []
+E        +  Left contains 3 more items, first extra item: 1
+
+tests/test_cart.py:23: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_cart.py::test_total_with_tax - assert 10.799999999999999 == 10.8
+FAILED tests/test_cart.py::test_checkout_uses_configured_gateway - KeyError: 'PAYMENT_GATEWAY_URL'
+FAILED tests/test_cart.py::test_background_worker_drains_queue - assert [1, 2, 3] == []
+========================= 3 failed, 3 passed in 0.41s ==========================
