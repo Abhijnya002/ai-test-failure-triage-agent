@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="pytest" errors="1" failures="1" skipped="0" tests="4" time="1.884">
+    <testcase classname="tests.test_cart" name="test_total_with_tax" file="tests/test_cart.py" line="9" time="0.004">
+      <failure message="assert 10.799999999999999 == 10.8">self = &lt;Cart object&gt;
+
+    def test_total_with_tax():
+        cart = Cart()
+        cart.add("mug", 10.00)
+&gt;       assert cart.total() == 10.80
+E       assert 10.799999999999999 == 10.8
+
+tests/test_cart.py:13: AssertionError</failure>
+    </testcase>
+    <testcase classname="tests.test_cart" name="test_loads_price_fixture" file="tests/test_cart.py" line="25" time="0.002">
+      <error message="FileNotFoundError: [Errno 2] No such file or directory: 'tests/fixtures/prices.json'" type="FileNotFoundError">    def test_loads_price_fixture():
+&gt;       with open("tests/fixtures/prices.json") as handle:
+E       FileNotFoundError: [Errno 2] No such file or directory: 'tests/fixtures/prices.json'
+
+tests/test_cart.py:28: FileNotFoundError</error>
+    </testcase>
+    <testcase classname="tests.test_cart" name="test_subtotal_scales[1]" file="tests/test_cart.py" line="32" time="0.001"/>
+    <testcase classname="tests.test_cart" name="test_subtotal_scales[2]" file="tests/test_cart.py" line="32" time="0.001"/>
+  </testsuite>
+</testsuites>
