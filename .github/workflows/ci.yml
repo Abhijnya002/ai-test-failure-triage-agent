@@ -1,0 +1,33 @@
+name: ci
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # recent_changes needs history
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt -e ".[dev]"
+
+      # Run the suite, keeping the log so the agent can triage it on failure
+      - name: Run tests
+        id: tests
+        run: pytest -q --junitxml=junit.xml | tee pytest.log
+        continue-on-error: true
+
+      - name: Triage failures
+        if: steps.tests.outcome == 'failure'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          triage junit.xml --repo . --max-failures 5 -o triage.md
+          cat triage.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail the build if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: exit 1
