@@ -7,12 +7,16 @@ nothing here writes, deletes, or executes project code.
 
 from __future__ import annotations
 
+import functools
+import logging
 import re
 import subprocess
 from pathlib import Path
 
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
+
+log = logging.getLogger(__name__)
 
 MAX_CHARS = 4000
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".mypy_cache", ".pytest_cache"}
@@ -46,6 +50,25 @@ class HistoryArgs(BaseModel):
     limit: int = Field(default=5, description="How many commits to list")
 
 
+def _safe(func):
+    """Never let a tool raise into the agent loop.
+
+    Models send malformed arguments — an empty glob, a line number as a float,
+    a path with a null byte. An exception from a tool aborts the entire triage
+    run, so failures come back as text the model can read and retry from.
+    """
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except Exception as exc:
+            log.warning("tool %s failed: %s: %s", func.__name__, type(exc).__name__, exc)
+            return f"error: {type(exc).__name__}: {exc}"
+
+    return wrapper
+
+
 def _truncate(text: str) -> str:
     if len(text) <= MAX_CHARS:
         return text
@@ -77,13 +100,22 @@ def build_tools(repo_root: str | Path) -> list[StructuredTool]:
 
     def search_repo(pattern: str, glob: str = "**/*.py", max_hits: int = 25) -> str:
         """Search the repo for a regex and return matching file:line: text rows."""
+        if not pattern:
+            return "error: pattern is required"
         try:
             regex = re.compile(pattern)
         except re.error as exc:
             return f"error: invalid regex: {exc}"
 
+        # Models routinely send "" or "*" here; Path.glob("") raises, so normalise.
+        glob = glob.strip() or "**/*"
+        try:
+            candidates = sorted(box.root.glob(glob))
+        except (ValueError, OSError) as exc:
+            return f"error: invalid glob {glob!r}: {exc}"
+
         hits: list[str] = []
-        for candidate in sorted(box.root.glob(glob)):
+        for candidate in candidates:
             if not candidate.is_file() or SKIP_DIRS & set(candidate.parts):
                 continue
             try:
@@ -121,7 +153,7 @@ def build_tools(repo_root: str | Path) -> list[StructuredTool]:
 
     return [
         StructuredTool.from_function(
-            func=read_source,
+            func=_safe(read_source),
             name="read_source",
             description=(
                 "Read source around a line to see the code that failed. "
@@ -130,7 +162,7 @@ def build_tools(repo_root: str | Path) -> list[StructuredTool]:
             args_schema=ReadSourceArgs,
         ),
         StructuredTool.from_function(
-            func=search_repo,
+            func=_safe(search_repo),
             name="search_repo",
             description=(
                 "Regex-search the repository. Use it to find a fixture definition, a "
@@ -140,7 +172,7 @@ def build_tools(repo_root: str | Path) -> list[StructuredTool]:
             args_schema=SearchArgs,
         ),
         StructuredTool.from_function(
-            func=recent_changes,
+            func=_safe(recent_changes),
             name="recent_changes",
             description=(
                 "List recent commits touching a file. Use it to check whether the "

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .agent import TriageAgent
 from .config import Settings
+from .llm import PROVIDERS
 from .models import Category
 from .parsers import parse_file
 from .report import to_json, to_markdown
@@ -19,7 +20,10 @@ BLOCKING = {Category.PRODUCT_BUG, Category.TEST_BUG, Category.DATA_FIXTURE}
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="triage",
-        description="Parse a failing test log and suggest root causes for each failure.",
+        description=(
+            "Parse a failing test log and suggest root causes for each failure. "
+            "Runs on a local Ollama model by default — no API key needed."
+        ),
     )
     parser.add_argument("log", help="pytest console log or JUnit XML report")
     parser.add_argument(
@@ -29,7 +33,16 @@ def build_parser() -> argparse.ArgumentParser:
         "-f", "--format", choices=["md", "json"], default="md", help="Output format (default: md)"
     )
     parser.add_argument("-o", "--out", default=None, help="Write the report here instead of stdout")
-    parser.add_argument("-m", "--model", default=None, help="Override the Claude model id")
+    parser.add_argument(
+        "-p",
+        "--provider",
+        choices=PROVIDERS,
+        default=None,
+        help="Model backend: ollama (local, keyless, default) or anthropic",
+    )
+    parser.add_argument(
+        "-m", "--model", default=None, help="Override the model id for the chosen provider"
+    )
     parser.add_argument(
         "-n", "--max-failures", type=int, default=None, help="Triage at most N failures"
     )
@@ -59,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     overrides: dict[str, object] = {"verbose": args.verbose}
+    if args.provider:
+        overrides["provider"] = args.provider
     if args.repo:
         overrides["repo_root"] = args.repo
     if args.model:

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt -e ".[dev]"
+      - run: pip install -r requirements.txt -e ".[dev,anthropic]"
 
       # Run the suite, keeping the log so the agent can triage it on failure
       - name: Run tests
@@ -20,12 +20,15 @@ jobs:
         run: pytest -q --junitxml=junit.xml | tee pytest.log
         continue-on-error: true
 
+      # Local runs default to a keyless Ollama model. CI has no GPU and no
+      # model cache, so it uses Claude when a key is configured and simply
+      # skips this step when one isn't.
       - name: Triage failures
-        if: steps.tests.outcome == 'failure'
+        if: steps.tests.outcome == 'failure' && env.ANTHROPIC_API_KEY != ''
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          triage junit.xml --repo . --max-failures 5 -o triage.md
+          triage junit.xml --provider anthropic --repo . --max-failures 5 -o triage.md
           cat triage.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail the build if tests failed

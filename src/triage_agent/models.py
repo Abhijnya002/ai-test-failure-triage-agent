@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class Category(str, Enum):
@@ -44,7 +44,9 @@ class Verdict(BaseModel):
 
     test_id: str
     category: Category = Field(description="Best-fit category for the root cause")
-    confidence: float = Field(ge=0.0, le=1.0, description="0-1 confidence in the root cause")
+    confidence: float = Field(
+        ge=0.0, le=1.0, description="Confidence in the root cause, as a decimal between 0 and 1"
+    )
     root_cause: str = Field(description="One or two sentences naming the actual cause")
     evidence: list[str] = Field(
         default_factory=list,
@@ -54,6 +56,18 @@ class Verdict(BaseModel):
     owner_hint: Optional[str] = Field(
         default=None, description="Module or area that likely owns the fix, if inferable"
     )
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def _normalize_confidence(cls, value):
+        """Accept a percentage where a fraction was asked for.
+
+        Smaller local models frequently answer `85` or `100` instead of `0.85`.
+        Rescaling beats rejecting an otherwise-correct verdict on a unit slip.
+        """
+        if isinstance(value, (int, float)) and value > 1:
+            return min(float(value) / 100.0, 1.0)
+        return value
 
 
 class TriageReport(BaseModel):

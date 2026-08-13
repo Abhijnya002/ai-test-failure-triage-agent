@@ -21,7 +21,7 @@ def test_offline_triage_produces_one_verdict_per_failure():
     assert report.failures_found == 3
     assert len(report.verdicts) == 3
     assert [v.test_id for v in report.verdicts] == [f.test_id for f in failures]
-    assert report.model == "heuristics (offline)"
+    assert report.model.startswith("heuristics (")
 
 
 def test_max_failures_caps_the_batch():

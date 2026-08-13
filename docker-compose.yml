@@ -1,12 +1,44 @@
 services:
+  # Local model server. First run pulls the model into the named volume, so
+  # subsequent runs start immediately.
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # One-shot job: pull the model the agent defaults to.
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${TRIAGE_MODEL:-llama3.1:8b}"]
+    volumes:
+      - ollama-models:/root/.ollama
+
   triage:
     build: .
     image: triage-agent:0.1.0
+    depends_on:
+      ollama:
+        condition: service_healthy
     environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      TRIAGE_MODEL: ${TRIAGE_MODEL:-claude-opus-5}
+      TRIAGE_PROVIDER: ${TRIAGE_PROVIDER:-ollama}
+      TRIAGE_MODEL: ${TRIAGE_MODEL:-}
+      OLLAMA_BASE_URL: http://ollama:11434
       TRIAGE_MAX_FAILURES: ${TRIAGE_MAX_FAILURES:-10}
       TRIAGE_REPO_ROOT: /workspace
+      # Only read when TRIAGE_PROVIDER=anthropic
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       # The repository under test, read-only — the agent never writes to it.
       - ${REPO_PATH:-./samples/demo_repo}:/workspace:ro
@@ -15,3 +47,6 @@ services:
     # Override at run time, e.g.
     #   docker compose run --rm triage /logs/pytest.log --format json -o /logs/triage.json
     command: ["/app/samples/pytest_failure.log", "--repo", "/workspace"]
+
+volumes:
+  ollama-models:
